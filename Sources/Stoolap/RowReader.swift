@@ -228,8 +228,7 @@ struct BulkRowDecoder {
         case BulkTag.boolean:
             return .boolean(readU8() != 0)
         case BulkTag.timestamp:
-            let nanos = readI64()
-            return .timestamp(Date(timeIntervalSince1970: Double(nanos) / 1_000_000_000))
+            return .timestamp(Timestamp.date(nanos: readI64()))
         case BulkTag.json:
             let len = Int(readU32())
             return .json(readUTF8(length: len))
@@ -357,8 +356,7 @@ enum CursorRowReader {
             return .boolean(stoolap_rows_column_bool(rows, index) != 0)
 
         case STOOLAP_TYPE_TIMESTAMP:
-            let nanos = stoolap_rows_column_timestamp(rows, index)
-            return .timestamp(Date(timeIntervalSince1970: Double(nanos) / 1_000_000_000))
+            return .timestamp(Timestamp.date(nanos: stoolap_rows_column_timestamp(rows, index)))
 
         case STOOLAP_TYPE_TEXT:
             var len: Int64 = 0

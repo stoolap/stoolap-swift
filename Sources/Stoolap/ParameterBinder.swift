@@ -77,6 +77,8 @@ enum ParameterBinder {
             return (max(data.count, 1) + 3) & ~3
         case let .vector(floats):
             return max(floats.count * 4, 4)
+        case let .timestamp(date):
+            return Timestamp.needsText(date) ? (Timestamp.textLength + 3) & ~3 : 0
         default:
             return 0
         }
@@ -104,8 +106,15 @@ enum ParameterBinder {
                                 v: StoolapValueData(boolean: b ? 1 : 0))
 
         case let .timestamp(date):
-            return StoolapValue(value_type: STOOLAP_TYPE_TIMESTAMP, _padding: 0,
-                                v: StoolapValueData(timestamp_nanos: try timestampNanos(date)))
+            switch try Timestamp.parameter(date) {
+            case let .nanos(nanos):
+                return StoolapValue(value_type: STOOLAP_TYPE_TIMESTAMP, _padding: 0,
+                                    v: StoolapValueData(timestamp_nanos: nanos))
+            case let .text(s):
+                let text = copyText(s, arena: &arena)
+                return StoolapValue(value_type: STOOLAP_TYPE_TEXT, _padding: 0,
+                                    v: StoolapValueData(text: text))
+            }
 
         case let .text(s):
             let text = copyText(s, arena: &arena)
@@ -144,16 +153,6 @@ enum ParameterBinder {
             return StoolapValue(value_type: STOOLAP_TYPE_BLOB, _padding: 0,
                                 v: StoolapValueData(blob: StoolapBlobData(ptr: dest, len: Int64(floats.count * 4))))
         }
-    }
-
-    /// Nanoseconds since the Unix epoch, or an error when the date is
-    /// outside what an Int64 of nanoseconds can hold (about 1677-2262).
-    @inlinable
-    static func timestampNanos(_ date: Date) throws -> Int64 {
-        guard let nanos = Int64(exactly: (date.timeIntervalSince1970 * 1_000_000_000).rounded()) else {
-            throw StoolapError("timestamp \(date) is outside the range a TIMESTAMP can store")
-        }
-        return nanos
     }
 
     @inlinable
