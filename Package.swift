@@ -18,8 +18,8 @@ import PackageDescription
 // Consumers link the prebuilt StoolapC.xcframework (static engine library
 // for macOS and iOS) attached to each GitHub release. The release workflow
 // rewrites `engineURL` and `engineChecksum` when it publishes a version.
-let engineURL = "https://github.com/stoolap/stoolap-swift/releases/download/v0.5.1/StoolapC.xcframework.zip"
-let engineChecksum = "14fad9b5fa57256715e4d3adbffe1d387c3977b7ec96cb3d0bd0b2907ee282e2"
+let engineURL = "https://github.com/stoolap/stoolap-swift/releases/download/v0.5.2/StoolapC.xcframework.zip"
+let engineChecksum = "a82f15cd77445dc1652a33adc6c3905d79c6d3ded12aa0e49a80d953dfff1359"
 
 // Development builds the engine from source instead: run
 // `scripts/build-rust.sh`, then build with STOOLAP_LOCAL_BUILD=1. That
