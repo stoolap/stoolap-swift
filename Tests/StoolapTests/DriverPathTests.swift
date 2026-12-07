@@ -159,11 +159,12 @@ private final class Failures: @unchecked Sendable {
 
 /// Parameter binding and `exec()` scripts.
 final class BindingAndScriptTests: XCTestCase {
-    /// A Date whose nanoseconds do not fit an Int64 must throw, not trap.
+    /// A Date before year 0000 or after 9999 must throw, not trap.
     func testOutOfRangeTimestampParameterThrows() throws {
         let db = try Database.open(":memory:")
         try db.exec("CREATE TABLE ts (id INTEGER PRIMARY KEY, at TIMESTAMP)")
-        for date in [Date(timeIntervalSince1970: 1.1e10), .distantFuture, .distantPast] {
+        for date in [Date(timeIntervalSince1970: 253_402_300_800), Date(timeIntervalSince1970: -62_167_219_201),
+                     Date(timeIntervalSince1970: 1e300)] {
             XCTAssertThrowsError(try db.execute("INSERT INTO ts VALUES ($1, $2)", [.integer(1), .timestamp(date)]))
             XCTAssertThrowsError(try db.prepare("INSERT INTO ts VALUES ($1, $2)")
                 .executeBatch([[.integer(1), .timestamp(date)]]))

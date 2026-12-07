@@ -8,11 +8,15 @@ High-performance Swift driver for [Stoolap](https://stoolap.io) embedded SQL dat
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/stoolap/stoolap-swift.git", from: "0.5.1")
+    .package(url: "https://github.com/stoolap/stoolap-swift.git", from: "0.5.2")
 ]
 ```
 
 Requires macOS 12+ or iOS 15+. The package links `StoolapC.xcframework`, the engine built as a static library for macOS and iOS, which Swift Package Manager downloads from the release. No Rust toolchain is needed.
+
+### Upgrading to 0.5.2
+
+A database directory that 0.5.2 has opened no longer opens in 0.5.1 or earlier, so copy it before the upgrade if you may need to go back. A stored time with digits below a microsecond outside 1680 to 2254 stops the open; round it to the microsecond with the release that wrote it. The engine also answers some SQL differently: a double-quoted word is always a name, `KEY` is reserved, a statement takes exactly as many parameters as it has slots, and a CAST or arithmetic it cannot do is an error where it gave NULL. See the [engine's 0.5.2 release notes](https://github.com/stoolap/stoolap/releases/tag/v0.5.2).
 
 ## Quick Start
 
@@ -122,8 +126,8 @@ File-based databases persist data to disk using WAL (Write-Ahead Logging) and im
 ```swift
 let db = try Database.open("./mydata")
 
-try db.exec("CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT)")
-try db.execute("INSERT INTO kv VALUES ($1, $2)", [.text("hello"), .text("world")])
+try db.exec("CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT)")
+try db.execute("INSERT INTO notes VALUES ($1, $2)", [.integer(1), .text("hello")])
 // Data survives process restarts
 ```
 
@@ -269,13 +273,29 @@ print(users)
 
 ## Error Handling
 
-All methods throw `StoolapError` on failure (invalid SQL, constraint violations, etc.):
+All methods throw `StoolapError` on failure (invalid SQL, constraint violations, etc.). `kind` says what failed, read from the engine's message: `.writeConflict`, `.notNullConstraint`, `.primaryKeyConstraint`, `.tableReadOnly` and a few more, or `.other`. Its `rawValue` is the engine's own name, such as `write_conflict`.
 
 ```swift
 do {
-    try db.execute("INSERT INTO users VALUES ($1, $2)", [.integer(1), .null])
+    try db.execute("INSERT INTO users VALUES ($1, $2, $3)", [.integer(1), .null, .null])
 } catch let error as StoolapError {
-    print("Database error: \(error.message)")
+    print("Database error: \(error.message)")  // not null constraint failed for column name
+    print(error.kind)                          // notNullConstraint
+}
+```
+
+`isRetryable` is true when the same work may succeed if run again: another transaction's write was in the way (`.writeConflict`, which fails at once rather than waiting), or the statement's view was overtaken. Run the whole transaction again from a new `begin()`; a failed COMMIT is retried the same way. A constraint error such as `.primaryKeyConstraint` is not retryable, also when it is the COMMIT that reports it.
+
+```swift
+for attempt in 1 ... 3 {
+    do {
+        _ = try db.withTransaction { tx in
+            try tx.execute("UPDATE users SET name = $1 WHERE id = $2", [.text("Ann"), .integer(1)])
+        }
+        break
+    } catch let error as StoolapError where error.isRetryable && attempt < 3 {
+        continue
+    }
 }
 
 // Invalid SQL raises at prepare time
@@ -295,7 +315,7 @@ do {
 | `.text(String)` | `TEXT` | UTF-8 encoded |
 | `.boolean(Bool)` | `BOOLEAN` | |
 | `.null` | `NULL` | Any type |
-| `.timestamp(Date)` | `TIMESTAMP` | Stored in nanoseconds; `Date` holds about 0.1 µs at current dates, years 1677-2262 |
+| `.timestamp(Date)` | `TIMESTAMP` | Years 0000-9999 (proleptic Gregorian, UTC). Stored in nanoseconds from 1680 to 2254 and in microseconds outside, where a bound `Date` is rounded to the microsecond. `Date` holds about 0.1 µs at current dates and less precision further away. A time outside 1677-09-21 to 2262-04-11 binds as its RFC 3339 text and reads back as `.text`, for example `.text("1453-05-29T10:00:00+00:00")`, since the engine's C API sends it as text |
 | `.json(String)` | `JSON` | Pre-serialized JSON string |
 | `.blob(Data)` | `VECTOR` | Packed little-endian f32 bytes (length a multiple of 4); reads back as `.vector` |
 | `.vector([Float])` | `VECTOR` | Packed f32 array for similarity search |
